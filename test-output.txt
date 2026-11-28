@@ -1,0 +1,41 @@
+
+> block-loop-go@0.1.0 test:unit
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.2 D:/Programming/BlockLoopGo
+
+ ❯ tests/unit/run.test.ts (17 tests | 1 failed) 10ms
+   ❯ Run Simulation (FR-002 through FR-006, SC-003, SC-010) (17)
+     × should land player when radial offset returns to ground level 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/run.test.ts > Run Simulation (FR-002 through FR-006, SC-003, SC-010) > should land player when radial offset returns to ground level
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/unit/run.test.ts:138:36
+    136|     // Peak at 460ms, descent takes 460ms too, so land at ~920ms
+    137|     run.update(1000);
+    138|     expect(run.isPlayerGrounded()).toBe(true);
+       |                                    ^
+    139|   });
+    140|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 23 passed (24)
+   Start at  17:12:52
+   Duration  184ms (import 41%, tests 23%, transform 21%, worker 15%)
+

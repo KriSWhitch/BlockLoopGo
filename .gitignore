@@ -1,0 +1,12 @@
+/docs/temp/
+
+node_modules/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+*.log
+.env*
+!.env.example
+*.tsbuildinfo
