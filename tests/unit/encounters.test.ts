@@ -1,90 +1,89 @@
-import { describe, it, expect } from "vitest";
-import { createEncounterScheduler } from "@/features/endless-run/encounters";
+import { describe, expect, it } from "vitest";
+import { checkTierFivePacing, createEncounterQueue, getPattern, getTier, getTierConfig } from "@/modes/endless/rules/encounters";
+import type { PlacedEncounter } from "@/modes/endless/types/endless";
+import { obstacleAngularReach } from "@/modes/endless/rules/legacy-obstacle-geometry";
+import { planWarningPublications } from "@/modes/endless/rules/cues";
+import { STANDARD_PROFILE } from "@/modes/endless/rules/profiles";
 
-describe("Encounter Scheduling (FR-002 through FR-006, SC-003, SC-010)", () => {
-  it("should schedule first encounter at 6 seconds (6000ms)", () => {
-    const scheduler = createEncounterScheduler();
-    const encounter = scheduler.getNextEncounter(0, 1);
-    expect(encounter.centerAtActiveMs).toBe(6000);
+it("keeps anchor order when a later encounter has an earlier deadline", () => {
+  const first = { orderAnchorMs: 900, creationSequence: 4, warningDeadlineMs: 850, warningEligibleMs: 600 };
+  const second = { orderAnchorMs: 1000, creationSequence: 3, warningDeadlineMs: 800, warningEligibleMs: 700 };
+  expect(planWarningPublications([second, first], 550)?.map(({ creationSequence, publishAtMs }) => [creationSequence, publishAtMs]))
+    .toEqual([[4, 800], [3, 800]]);
+  expect(planWarningPublications([second, { ...first, warningEligibleMs: 801 }], 550)).toBeNull();
+  expect(planWarningPublications([second, first], 801)).toBeNull();
+  expect(planWarningPublications([second, { ...first, orderAnchorMs: 1000 }], 550)?.map(({ creationSequence }) => creationSequence))
+    .toEqual([3, 4]);
+});
+
+describe("tier-five candidate pacing with retained history", () => {
+  const history = { id: 1, ordinaryAngle: 340, ordinaryMs: 3000, solidCount: 2 };
+  const promised = { id: 2, ordinaryAngle: 510, ordinaryMs: 4600, solidCount: 2 };
+  const candidate = { id: 3, ordinaryAngle: 699, ordinaryMs: 6200, solidCount: 1 };
+
+  it("counts compounds and retained history in a half-open rolling lap across the seam", () => {
+    expect(checkTierFivePacing(STANDARD_PROFILE, [history, promised], [candidate])).toBe("density");
+    expect(checkTierFivePacing(STANDARD_PROFILE, [history, promised], [{ ...candidate, ordinaryAngle: 700 }])).toBeNull();
+    expect(checkTierFivePacing(STANDARD_PROFILE, [promised], [candidate])).toBeNull();
   });
 
-  it("should respect tier-based minimum encounter spacing", () => {
-    const scheduler = createEncounterScheduler();
-    const encounter1 = scheduler.getNextEncounter(0, 1);
-    const encounter2 = scheduler.getNextEncounter(encounter1.centerAtActiveMs, 1);
-    
-    // Tier 1: 6.0 second spacing = 6000ms
-    const minSpacing = 6000;
-    expect(encounter2.centerAtActiveMs - encounter1.centerAtActiveMs).toBeGreaterThanOrEqual(minSpacing);
+  it("rejects a renewal whose ordinary gap shrinks, and replaces the target without counting it twice", () => {
+    const isolated = { ...promised, solidCount: 1 };
+    const neighbors = [history, isolated];
+    expect(checkTierFivePacing(STANDARD_PROFILE, neighbors, [{ ...isolated, ordinaryAngle: 425, ordinaryMs: 3899 }]))
+      .toBe("spacing");
+    expect(checkTierFivePacing(STANDARD_PROFILE, neighbors, [{ ...isolated, ordinaryAngle: 426, ordinaryMs: 3900 }]))
+      .toBeNull();
+    expect(neighbors).toEqual([history, isolated]);
+    expect(checkTierFivePacing(STANDARD_PROFILE, [history, promised], [promised])).toBeNull();
+  });
+});
+
+describe("bounded angular encounters", () => {
+  it("preserves the five survival tiers", () => {
+    expect([0, 100, 250, 450, 700, 100_000].map(getTier)).toEqual([1, 2, 3, 4, 5, 5]);
+    expect([1, 2, 3, 4, 5].map((tier) => getTierConfig(tier).turnsPerSecond)).toEqual([0.2, 0.23, 0.26, 0.29, 0.32]);
   });
 
-  it("should apply tier 2 to next encounter when score crosses tier 2 threshold (100)", () => {
-    const scheduler = createEncounterScheduler();
-    const encounter1 = scheduler.getNextEncounter(0, 1);
-    // Simulate crossing tier 2 threshold
-    const encounter2 = scheduler.getNextEncounter(encounter1.centerAtActiveMs, 2);
-    
-    expect(encounter2.trackAngle).toBeDefined();
-  });
+  it.each([[1, 1], [2, 2], [3, 2], [4, 3], [5, 3]])(
+    "meets the tier %i cap of %i while mixing response families",
+    (tier, cap) => {
+      const queue = createEncounterQueue();
+      const speed = getTierConfig(tier).turnsPerSecond * 360 / 1000;
+      const passed: PlacedEncounter[] = [];
+      let peak = 0;
+      for (let angle = 0; angle <= 6000; angle++) {
+        while (queue.pending[0] && angle >= queue.pending[0].centerAngle + obstacleAngularReach(queue.pending[0].patternId)) {
+          passed.push(queue.pending.shift()!);
+        }
+        queue.fill(angle, angle / speed, tier);
+        const visible = queue.pending.filter((obstacle) => angle >= obstacle.centerAngle - obstacle.leadDegrees);
+        peak = Math.max(peak, visible.length);
+      }
+      expect(peak).toBe(cap);
+      const responses = passed.map((encounter) => getPattern(encounter.patternId).requiredResponse);
+      expect(new Set(responses)).toEqual(tier === 1 ? new Set(["tap"]) : new Set(["tap", "hold", "stay-grounded"]));
+      expect(passed.every((obstacle) => obstacle.trackAngle >= 0 && obstacle.trackAngle < 360)).toBe(true);
+      if (tier > 1) {
+        const family = (obstacle: PlacedEncounter) => obstacle.patternId === "bird" ? "grounded" : "jump";
+        for (let index = 2; index < passed.length; index++) {
+          expect(new Set(passed.slice(index - 2, index + 1).map(family)).size).toBe(2);
+          expect(passed[index].centerAngle - passed[index - 2].centerAngle).toBeLessThan(360);
+        }
+      }
+    },
+  );
 
-  it("should cap difficulty at tier 5 and not advance beyond it", () => {
-    const scheduler = createEncounterScheduler();
-    let currentTier = 5;
-    let currentMs = 0;
-    
-    for (let i = 0; i < 5; i++) {
-      const encounter = scheduler.getNextEncounter(currentMs, currentTier);
-      expect(encounter).toBeDefined();
-      currentMs = encounter.centerAtActiveMs + 1000;
-      // Tier 5 should remain tier 5
-      expect(currentTier).toBeLessThanOrEqual(5);
+  it("reprojects times at a tier boundary without moving or replacing any placed obstacles", () => {
+    const queue = createEncounterQueue();
+    queue.fill(0, 0, 3);
+    queue.fill(500, 500 / 0.0936, 3);
+    const before = queue.pending.map(({ id, centerAngle, centerAtActiveMs }) => ({ id, centerAngle, centerAtActiveMs }));
+    queue.fill(500, 500 / 0.0936, 4);
+    for (const prior of before) {
+      const current = queue.pending.find(({ id }) => id === prior.id)!;
+      expect(current.centerAngle).toBe(prior.centerAngle);
+      expect(current.centerAtActiveMs).not.toBe(prior.centerAtActiveMs);
     }
-  });
-
-  it("should track that low barrier was introduced first, then alternate patterns", () => {
-    const scheduler = createEncounterScheduler();
-    let currentMs = 0;
-    let currentTier = 1;
-    
-    // First encounter in tier 1 should be low barrier
-    let encounter = scheduler.getNextEncounter(currentMs, currentTier);
-    expect(encounter.patternId).toBe("low-barrier");
-    
-    // After tier 2 is reached, patterns should alternate
-    currentMs = encounter.centerAtActiveMs;
-    currentTier = 2;
-    encounter = scheduler.getNextEncounter(currentMs, currentTier);
-    
-    if (encounter.patternId === "low-barrier") {
-      // If low, next should be tall
-      currentMs = encounter.centerAtActiveMs;
-      encounter = scheduler.getNextEncounter(currentMs, currentTier);
-      expect(encounter.patternId).toBe("tall-barrier");
-    } else {
-      // If tall, next should be low
-      expect(encounter.patternId).toBe("tall-barrier");
-      currentMs = encounter.centerAtActiveMs;
-      encounter = scheduler.getNextEncounter(currentMs, currentTier);
-      expect(encounter.patternId).toBe("low-barrier");
-    }
-  });
-
-  it("should restrict patterns based on tier allowedPatterns", () => {
-    const scheduler = createEncounterScheduler();
-    
-    // Tier 1 should only allow low-barrier
-    const encounter1 = scheduler.getNextEncounter(0, 1);
-    expect(encounter1.patternId).toBe("low-barrier");
-    
-    // Tier 2+ can have both patterns
-    const encounter2 = scheduler.getNextEncounter(6000, 2);
-    expect(["low-barrier", "tall-barrier"]).toContain(encounter2.patternId);
-  });
-
-  it("should correctly compute track angle (wraps 0-360)", () => {
-    const scheduler = createEncounterScheduler();
-    const encounter = scheduler.getNextEncounter(0, 1);
-    expect(encounter.trackAngle).toBeGreaterThanOrEqual(0);
-    expect(encounter.trackAngle).toBeLessThan(360);
   });
 });

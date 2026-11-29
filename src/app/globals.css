@@ -1,14 +1,64 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
+  --ink: #f4f7f8;
+  --muted: #b6c1c6;
+  --paper: #090d10;
+  --surface: #11191e;
+  --track: #747d82;
+  --accent: #ff765e;
+  --accent-ink: #101316;
+  --focus: #6bdcff;
+  --border: #8d9ca4;
+  --paint: #bff8e5;
+  --ball: #ff765e;
+  --obstacle: #fff0a8;
+}
+
+[data-high-contrast="true"] {
+  color-scheme: dark;
+  --ink: #ffffff;
+  --muted: #f0f0f0;
+  --paper: #000000;
+  --surface: #10151b;
+  --track: #6d767e;
+  --accent: #ffe600;
+  --focus: #00e5ff;
+  --border: #e6ecf5;
+  --paint: #ffffff;
+  --ball: #ffe600;
+  --obstacle: #ffffff;
+}
+
+[data-theme="light"] {
   color-scheme: light;
-  --ink: #17211d;
-  --muted: #59665f;
-  --paper: #f4f3ed;
-  --surface: #fffefa;
-  --track: #263d35;
-  --accent: #d83a28;
-  --focus: #146c94;
+  --ink: #253444;
+  --muted: #495c6b;
+  --paper: #e2e9ee;
+  --surface: #f6f9fa;
+  --track: #78838b;
+  --accent: #205365;
+  --accent-ink: #ffffff;
+  --focus: #165476;
+  --border: #5b6973;
+  --paint: #0e2b36;
+  --ball: #542136;
+  --obstacle: #4a2118;
+}
+
+[data-theme="light"][data-high-contrast="true"] {
+  --ink: #10191e;
+  --muted: #26363e;
+  --paper: #e1eaef;
+  --surface: #fcfdff;
+  --track: #737e84;
+  --accent: #103645;
+  --focus: #003e66;
+  --border: #16272f;
+  --paint: #081c23;
+  --ball: #440f24;
+  --obstacle: #321009;
 }
 
 * {
@@ -17,8 +67,11 @@
 
 html,
 body {
+  width: 100%;
+  min-width: 320px;
   min-height: 100%;
   margin: 0;
+  overflow: hidden;
 }
 
 body {
@@ -28,186 +81,110 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
-.game-page {
-  width: min(100% - 32px, 960px);
-  margin: 0 auto;
-  padding: 28px 0 48px;
+#jump-control:focus-visible {
+  outline: none;
 }
 
-.page-header {
-  margin-bottom: 20px;
+#jump-control:focus-visible:not([data-pointer-focus]) ~ main #jump-instructions {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-.eyebrow {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 700;
+.run-panel[data-view="game"] {
+  background-color: var(--surface);
 }
 
-.page-header h1 {
-  margin: 0;
-  font-size: clamp(1.7rem, 2rem, 2rem);
-  line-height: 1.15;
+.playfield {
+  inset: calc(3.75rem + env(safe-area-inset-top))
+    max(0.75rem, env(safe-area-inset-right))
+    calc(4rem + env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
 }
 
-.game-host {
-  display: grid;
-  min-height: 360px;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid #c9d0c8;
-  background: var(--surface);
-  padding: 20px;
+.playfield[data-ready="true"] {
+  inset-block-end: calc(10.5rem + env(safe-area-inset-bottom));
 }
 
-.game-host canvas {
-  display: block;
-  max-width: 100%;
-}
-
-.run-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  max-width: 400px;
-}
-
-.run-info {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.05);
-  border-radius: 8px;
-  text-align: center;
-}
-
-.run-state {
-  font-weight: bold;
-  font-size: 1.1rem;
-  color: var(--accent);
-}
-
-.score-display {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.current-score,
-.final-score {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.current-score .label,
-.final-score .label {
-  font-size: 0.9rem;
-  color: var(--muted);
-}
-
-.current-score .value,
-.final-score .value {
-  font-weight: bold;
-  font-size: 1.2rem;
-}
-
-.tier-display {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.9rem;
-}
-
-.tier-display .label {
-  color: var(--muted);
-}
-
-.tier-display .value {
-  font-weight: bold;
-}
-
-.run-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.btn {
-  padding: 12px 24px;
-  border: none;
-  border-radius: 6px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.btn-primary {
-  background: var(--accent);
-  color: white;
-}
-
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-.btn-secondary {
-  background: var(--muted);
-  color: white;
-}
-
-.btn-secondary:hover {
-  opacity: 0.9;
-}
-
-.jump-control {
-  padding: 16px 24px;
-  background: var(--focus);
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-weight: 600;
-  font-size: 1.1rem;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.jump-control:active {
-  transform: scale(0.98);
-}
-
-.jump-control:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-@media (max-width: 540px) {
-  .game-page {
-    width: min(100% - 24px, 960px);
-    padding-top: 20px;
+@media (max-height: 480px) and (orientation: landscape) {
+  .playfield:not([data-ready="true"]) {
+    inset-block: calc(3.5rem + env(safe-area-inset-top)) calc(2.75rem + env(safe-area-inset-bottom));
   }
 
-  .game-host {
-    min-height: 320px;
+  .active-hud {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
   }
 
-  .run-panel {
-    max-width: 100%;
+  .run-panel[data-view="game"] main {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation: none !important;
+  scroll-behavior: auto !important;
+  transition: none !important;
+}
+
+@layer components {
+  .game-action {
+    min-height: 2.75rem;
+    border: 1px solid var(--border);
+    border-radius: 9999px;
+    background: var(--surface);
+    padding: 0.6rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  @layer base {
+    button {
+      color: inherit;
+    }
+  }
+
+  .game-primary {
+    min-height: 2.875rem;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--accent);
+    padding: 0.7rem 1.25rem;
+    color: var(--accent-ink);
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .game-primary:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@supports (height: 100dvh) {
+  html,
+  body {
+    height: 100dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
   }
 }

@@ -8,6 +8,7 @@
     "start": "next start",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "test:at:tier5": "node scripts/at-tier5.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

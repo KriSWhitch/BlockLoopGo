@@ -1,7 +1,11 @@
 /docs/temp/
 
 node_modules/
+dist/
+build/
 .next/
+.next-playwright/
+.next-playwright-*/
 out/
 coverage/
 playwright-report/
@@ -10,3 +14,11 @@ test-results/
 .env*
 !.env.example
 *.tsbuildinfo
+/tests/fixtures/shared-app/next-env.d.ts
+/tests/fixtures/shared-app/AGENTS.md
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/
