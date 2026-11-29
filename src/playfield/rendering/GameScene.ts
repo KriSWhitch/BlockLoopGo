@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { OBSTACLE_DETAIL_WIDTH, OBSTACLE_KNOCKOUT_RADIUS } from "@/game/geometry/obstacle-footprint";
 import { createFrameClock } from "@/game/motion/frame-clock";
 import { createPlayfieldGeometry, projectPoint, TRACK_CENTER_RADIUS, TRACK_WIDTH } from "@/game/geometry/playfield-geometry";
 import type { FrameSource, SimulationFrame } from "@/game/types/simulation";
@@ -13,6 +14,7 @@ export class GameScene extends Phaser.Scene {
   private readonly frameClock = createFrameClock();
   private lastScore = -1;
   private graphics?: Phaser.GameObjects.Graphics;
+  private drawnFrame?: SimulationFrame;
   private readonly trail = createTrail();
 
   constructor(config: GameSceneConfig) {
@@ -26,6 +28,7 @@ export class GameScene extends Phaser.Scene {
   create() {
     this.graphics = this.add.graphics();
     this.scale.on("resize", this.draw, this);
+    this.game.events.on(Phaser.Core.Events.POST_RENDER, this.reportDrawnFrame, this);
     const unsubscribe = this.source.subscribeMotion((span) => {
       if (!this.reducedMotion) this.trail.append(span);
     });
@@ -34,7 +37,9 @@ export class GameScene extends Phaser.Scene {
       unsubscribe();
       unsubscribeState();
       this.scale.off("resize", this.draw, this);
+      this.game.events.off(Phaser.Core.Events.POST_RENDER, this.reportDrawnFrame, this);
       this.graphics = undefined;
+      this.drawnFrame = undefined;
     });
     this.draw();
   }
@@ -65,6 +70,12 @@ export class GameScene extends Phaser.Scene {
 
   private draw() {
     this.drawFrame(this.source.getFrame());
+  }
+
+  private reportDrawnFrame() {
+    const frame = this.drawnFrame;
+    this.drawnFrame = undefined;
+    if (frame) this.source.reportVisibleFrame?.(frame.solids.map(({ id }) => id), frame.activeElapsedMs);
   }
 
   private drawFrame(frame: SimulationFrame) {
@@ -109,8 +120,14 @@ export class GameScene extends Phaser.Scene {
     }));
     for (const { points } of obstacles) {
       // Knock out the ring behind the obstacle; only the exact polygon is solid.
-      graphics.lineStyle(Math.max(5, radius * 0.024), surfaceColor);
-      graphics.strokePoints(points, true);
+      const knockout = radius * OBSTACLE_KNOCKOUT_RADIUS;
+      graphics.lineStyle(2 * knockout, surfaceColor);
+      graphics.fillStyle(surfaceColor);
+      for (const [i, point] of points.entries()) {
+        const next = points[(i + 1) % points.length];
+        graphics.lineBetween(point.x, point.y, next.x, next.y);
+        graphics.fillCircle(point.x, point.y, knockout);
+      }
     }
 
     const { x: px, y: py } = geometry.playerPosition;
@@ -136,12 +153,12 @@ export class GameScene extends Phaser.Scene {
         const [left, nose, right] = points;
         const interior = Phaser.Math.Linear(left.x, right.x, 0.5);
         const center = { x: interior, y: Phaser.Math.Linear(left.y, right.y, 0.5) };
-        graphics.lineStyle(Math.max(1, radius * 0.012), surfaceColor);
+        graphics.lineStyle(radius * OBSTACLE_DETAIL_WIDTH, surfaceColor);
         graphics.lineBetween(center.x, center.y, Phaser.Math.Linear(center.x, nose.x, 0.6), Phaser.Math.Linear(center.y, nose.y, 0.6));
       } else {
         const base = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         const tip = points.length === 3 ? points[2] : { x: (points[2].x + points[3].x) / 2, y: (points[2].y + points[3].y) / 2 };
-        graphics.lineStyle(Math.max(1, radius * 0.012), surfaceColor);
+        graphics.lineStyle(radius * OBSTACLE_DETAIL_WIDTH, surfaceColor);
         graphics.lineBetween(Phaser.Math.Linear(base.x, tip.x, 0.2), Phaser.Math.Linear(base.y, tip.y, 0.2),
           Phaser.Math.Linear(base.x, tip.x, 0.48), Phaser.Math.Linear(base.y, tip.y, 0.48));
       }
@@ -152,6 +169,6 @@ export class GameScene extends Phaser.Scene {
     if (process.env.NODE_ENV !== "production") {
       this.game.canvas.dataset.activeMs = String(frame.activeElapsedMs);
     }
-    this.source.reportVisibleFrame?.(frame.solids.map(({ id }) => id), frame.activeElapsedMs);
+    this.drawnFrame = frame;
   }
 }

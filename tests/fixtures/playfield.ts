@@ -11,6 +11,19 @@ export const REFERENCE_VIEWPORTS = [
 export const FIXTURE_OVERLAP = 0.024;
 
 export function createCertifiedVisualFixture(variant: string | null, pose: string | null) {
+  if (variant === "aircraft-pair") {
+    let activeElapsedMs = 0;
+    const aircraft = [-9, 9].map((angle) => placeObstacle(`aircraft-${angle}`, "high-aircraft", angle, 0, -0.016));
+    return {
+      ...createPlayfieldVisualFixture({ patternId: "bird", pose: "grounded" }),
+      update(deltaMs: number) { activeElapsedMs += deltaMs; },
+      getFrame: (): SimulationFrame => ({
+        ready: false, score: 0, activeElapsedMs, playerAngle: 180, traveledDegrees: 0, radialOffset: 0,
+        paintIntervals: [],
+        solids: aircraft.map((solid) => ({ ...evaluatePlacedObstacle(solid, activeElapsedMs), detail: "detached" })),
+      }),
+    };
+  }
   if (!variant || !Object.hasOwn(OBSTACLE_CATALOG, variant) || (pose !== "grounded" && pose !== "airborne")) return;
   const id = variant as ObstacleVariantId;
   const catalog = OBSTACLE_CATALOG[id];

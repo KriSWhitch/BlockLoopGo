@@ -229,8 +229,13 @@ export function createCertifiedSchedule(
         planned = extended;
       }
     }
-    const solids = planned.flatMap(({ certificate }) =>
-      certificate.solids.map((solid) => ({ from: solid.visibleFromMs, until: solid.visibleUntilMs })));
+    const placed = planned.flatMap(({ certificate }) => certificate.solids);
+    if (!hasSeparatedObstacles(placed, now, OBSTACLE_VISUAL_PADDING)) return null;
+    if (profile.id === "standard" && planned.some((item) =>
+      !approaches.some((old) => old.id === item.id && old.approachRevision === item.approachRevision) &&
+      item.certificate.solids.some(({ visibleFromMs, responseDemandMs, minimumLeadMs }) =>
+        Math.max(now, visibleFromMs) > responseDemandMs - minimumLeadMs))) return null;
+    const solids = placed.map(({ visibleFromMs: from, visibleUntilMs: until }) => ({ from, until }));
     const path = planned.at(-1)?.certificate.speedPath ?? [];
     const boundaries = [...solids.map(({ from }) => from), ...path.map(({ startsAtMs }) => startsAtMs), now];
     if (boundaries.some((at) => {
@@ -330,9 +335,11 @@ export function createCertifiedSchedule(
       !validResponsePoints([...cadence.committedPoints, responsePoint])) {
       return { approach: null, latestAdmissibleAtMs: null };
     }
+    const approach = commitCandidates([candidate], clock)?.[0] ?? null;
     return {
-      approach: commitCandidates([candidate], clock)?.[0] ?? null,
-      latestAdmissibleAtMs: candidate.warningAtMs,
+      approach,
+      latestAdmissibleAtMs: approach ? candidate.warningAtMs : Math.min(candidate.warningAtMs,
+        candidate.certificate.responseDemandMs - candidate.certificate.minimumLeadMs),
     };
   }
 
@@ -466,3 +473,5 @@ export function createCertifiedSchedule(
     },
   };
 }
+import { OBSTACLE_VISUAL_PADDING } from "@/game/geometry/obstacle-footprint";
+import { hasSeparatedObstacles } from "./obstacle-separation";

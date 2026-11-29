@@ -18,6 +18,7 @@ interface CertifiedRunOptions {
   initialTier?: number;
   initialApproaches?: readonly { patternId: string; centerMs: number; publishNoLaterThan?: number }[];
   randomSource?: () => number;
+  waitForVisibleFrame?: boolean;
 }
 
 export interface CertifiedEncounterOpening {
@@ -58,6 +59,7 @@ export function createCertifiedRun({
   initialTier = 1,
   initialApproaches,
   randomSource = Math.random,
+  waitForVisibleFrame = false,
 }: CertifiedRunOptions = {}) {
   const initialClock = (): ScheduleClock => ({
     activeMs: 0, ordinaryMs: 0, angle: 0, ordinaryAngle: 0, excludedUntil: 0,
@@ -78,6 +80,7 @@ export function createCertifiedRun({
   let acted = new Set<number>();
   let nextAdmissionMs = 0;
   let selection = 0;
+  let pendingCadenceTarget: { previous: number | null; preferred: number } | null = null;
   let opening: CertifiedEncounterOpening | null = null;
   let visibilityEvidence = new Map<string, VisibleLeadEvidence>();
   let attemptState = 0;
@@ -96,8 +99,14 @@ export function createCertifiedRun({
       schedule.refreshCadence(clock);
       const cadence = schedule.getCadenceState();
       if (!cadence) return;
-      const targetTravel = schedule.nextSafeCadenceTravel(clock);
-      if (targetTravel === null) return;
+      const lowerBound = schedule.nextSafeCadenceTravel(clock);
+      if (lowerBound === null) return;
+      const previous = cadence.lastCommittedResponseTravelDegrees;
+      if (!pendingCadenceTarget || pendingCadenceTarget.previous !== previous) {
+        pendingCadenceTarget = { previous, preferred: lowerBound };
+      }
+      const preferred = pendingCadenceTarget.preferred;
+      const upperBound = (previous ?? 0) + 360;
       const candidates = [...eligible];
       for (let index = candidates.length - 1; index > 0; index--) {
         const value = randomSource();
@@ -108,15 +117,19 @@ export function createCertifiedRun({
         [candidates[index], candidates[swap]] = [candidates[swap]!, candidates[index]!];
       }
       let latestCandidateDeadlineMs: number | null = null;
-      for (const pattern of candidates) {
-        const attempt = schedule.attemptAtTravel(pattern.id, targetTravel, clock);
-        if (attempt.latestAdmissibleAtMs !== null) {
-          latestCandidateDeadlineMs = Math.max(latestCandidateDeadlineMs ?? -Infinity, attempt.latestAdmissibleAtMs);
-        }
-        if (attempt.approach) {
-          selection++;
-          nextAdmissionMs = clock.activeMs + 127;
-          return;
+      for (let travel = preferred; travel <= upperBound && (previous === null || travel < upperBound); travel += 5) {
+        if (travel < lowerBound) continue;
+        for (const pattern of candidates) {
+          const attempt = schedule.attemptAtTravel(pattern.id, travel, clock);
+          if (attempt.latestAdmissibleAtMs !== null) {
+            latestCandidateDeadlineMs = Math.max(latestCandidateDeadlineMs ?? -Infinity, attempt.latestAdmissibleAtMs);
+          }
+          if (attempt.approach) {
+            pendingCadenceTarget = null;
+            selection++;
+            nextAdmissionMs = clock.activeMs + 127;
+            return;
+          }
         }
       }
       if (schedule.cadenceDeadlineReached(clock, latestCandidateDeadlineMs)) {
@@ -227,6 +240,7 @@ export function createCertifiedRun({
     acted = new Set();
     nextAdmissionMs = 0;
     selection = 0;
+    pendingCadenceTarget = null;
     visibilityEvidence = new Map();
     attemptState++;
     if (initialApproaches) {
@@ -281,9 +295,11 @@ export function createCertifiedRun({
 
   function resume(assist = false) {
     if (state !== "paused") return false;
+    const renewedSolids = schedule.encounters()[0]?.certificate.solids;
     const renewal = assist && assistedTarget !== null ? schedule.renew(assistedTarget, clock) : null;
     assistedTarget = null;
     if (renewal) {
+      for (const { id } of renewedSolids ?? []) visibilityEvidence.delete(id);
       clock = { ...clock, ...renewal };
       path = makeSpeedPath(profile, clock);
     }
@@ -300,11 +316,21 @@ export function createCertifiedRun({
 
   function reportVisibleFrame(solidIds: readonly string[], activeMs: number) {
     if (!Number.isFinite(activeMs)) throw new RangeError(`Visible frame timestamp must be finite: ${activeMs}`);
-    const visible = new Set(scheduledSolids().map((solid) => solid.id));
-    for (const solidId of solidIds) {
+    if (waitForVisibleFrame && activeMs !== clock.activeMs) {
+      throw new RangeError(`Visible frame timestamp ${activeMs} does not match the active clock ${clock.activeMs}`);
+    }
+    if (!solidIds.length) return;
+    const solids = new Map(scheduledSolids().map((solid) => [solid.id, solid]));
+    const drawn = solidIds.map((id) => {
+      const solid = solids.get(id);
+      if (!solid || activeMs < solid.visibleFromMs || activeMs >= solid.visibleUntilMs) {
+        throw new RangeError(`Solid ${id} is not visible at ${activeMs}`);
+      }
+      return solid;
+    });
+    for (const solid of drawn) {
+      const solidId = solid.id;
       if (visibilityEvidence.has(solidId)) continue;
-      if (!visible.has(solidId)) throw new RangeError(`Unknown visible solid: ${solidId}`);
-      const solid = scheduledSolids().find(({ id }) => id === solidId)!;
       const lateRenderDeferralMs = Math.max(0, activeMs - solid.scheduledVisibleFromMs);
       const visibleLeadMs = solid.predictedResponseDemandMs - activeMs;
       visibilityEvidence.set(solidId, {
@@ -337,12 +363,18 @@ export function createCertifiedRun({
         return;
       }
       const solids = scheduledSolids();
+      // Do not spend reaction time before the renderer has drawn the obstacle.
+      const visibilityDeadline = waitForVisibleFrame && profile.id === "standard"
+        ? Math.min(...solids.filter(({ id }) => !visibilityEvidence.has(id))
+          .map(({ responseDemandMs, minimumLeadMs }) => responseDemandMs - minimumLeadMs))
+        : Infinity;
+      if (clock.activeMs >= visibilityDeadline) return;
       const geometryBoundary = Math.min(...solids.flatMap(({ visibleFromMs, visibleUntilMs }) =>
         [visibleFromMs, visibleUntilMs].filter((at) => at > clock.activeMs)));
       const tierBoundary = path.find(({ startsAtMs }) => startsAtMs > clock.activeMs)?.startsAtMs ?? Infinity;
       const exit = Math.min(...schedule.encounters().map(({ certificate }) => certificate.exitMs));
       const admission = nextAdmissionMs > clock.activeMs ? nextAdmissionMs : Infinity;
-      const limit = Math.min(target, clock.activeMs + 10, boundary, tierBoundary, geometryBoundary, exit, admission);
+      const limit = Math.min(target, clock.activeMs + 10, boundary, tierBoundary, geometryBoundary, exit, admission, visibilityDeadline);
       let span = nextMotionSpan(clock.activeMs, limit, jump, angleAt, tierAt(clock.activeMs), clock.excludedUntil);
       const contact = combineConfirmedContacts(solids.flatMap((solid) => {
         if (solid.visibleFromMs > span.startMs || solid.visibleUntilMs <= span.startMs) return [];

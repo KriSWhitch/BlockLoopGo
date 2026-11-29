@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { canFollow } from "@/modes/endless/rules/route-certificates";
 import { createCertifiedSchedule, makeSpeedPath } from "@/modes/endless/rules/certified-schedule";
 import { getStandardCadenceTarget, getStandardTierPacing, STANDARD_PROFILE } from "@/modes/endless/rules/profiles";
+import * as separation from "@/modes/endless/rules/obstacle-separation";
+import { separationPlacement } from "../fixtures/obstacle-separation";
 
 const profile = STANDARD_PROFILE;
 const initial = { activeMs: 0, ordinaryMs: 0, angle: 0, ordinaryAngle: 0, excludedUntil: 0, tierFloor: 1 };
@@ -204,6 +206,34 @@ describe("certified schedule transactions", () => {
     schedule.publish(schedule.nextBoundary(), () => true);
     expect(schedule.admit("kiosk", 10120, { ...initial, activeMs: 10000, ordinaryMs: 10000, angle: 720, ordinaryAngle: 720 })).toBeNull();
     expect(schedule.encounters()[0].certificate).toEqual(original.certificate);
+  });
+
+  it("rolls back an otherwise eligible renewal when the shared separation gate rejects", () => {
+    const schedule = createCertifiedSchedule(profile, { cadence: true, initialTier: 1 });
+    const original = schedule.admitAtTravel("kiosk", 160, initial)!;
+    schedule.publish(schedule.nextBoundary(), () => true);
+    const activeMs = original.certificate.window!.openMs;
+    const angle = activeMs * profile.speedDegreesPerMs[0];
+    const clock = { ...initial, activeMs, ordinaryMs: activeMs, angle, ordinaryAngle: angle };
+    const snapshot = () => ({
+      encounters: schedule.encounters(), pacing: schedule.pacing(),
+      boundary: schedule.nextBoundary(), cadence: schedule.getCadenceState(),
+    });
+    const before = structuredClone(snapshot());
+    const gate = separation.hasSeparatedObstacles;
+    const blockingPair = ["a", "b"].map((id) =>
+      separationPlacement(id, "high-aircraft", 0, -0.016, activeMs, activeMs + 100));
+    const check = vi.spyOn(separation, "hasSeparatedObstacles")
+      .mockImplementationOnce((solids, now, padding) => gate([...solids, ...blockingPair], now, padding));
+    try {
+      expect(schedule.renew(original.id, clock)).toBeNull();
+      expect(check).toHaveBeenCalledOnce();
+      expect(snapshot()).toEqual(before);
+    } finally {
+      check.mockRestore();
+    }
+    expect(schedule.renew(original.id, clock)).not.toBeNull();
+    expect(schedule.encounters()[0]).toMatchObject({ id: original.id, approachRevision: 1 });
   });
 
   it("uses retained tier-four anchors to reject excess tier-five density", () => {

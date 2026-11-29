@@ -58,7 +58,7 @@ function createFrameSource(run: Run | CertifiedPresentationRun): FrameSource {
 }
 
 export function RunPanel() {
-  const [run, setRun] = useState<Run | CertifiedPresentationRun>(() => createCertifiedPresentation());
+  const [run, setRun] = useState<Run | CertifiedPresentationRun>(() => createCertifiedPresentation({ waitForVisibleFrame: true }));
   const [certifiedFixtureReady, setCertifiedFixtureReady] = useState(false);
   const [snapshot, setSnapshot] = useState(() => run.getSnapshot());
   const [settings, setSettings] = useState<Settings>(EMPTY_SETTINGS);
@@ -109,8 +109,8 @@ export function RunPanel() {
     } else if (params.get("fixture") === "tier5") {
       void import("../../../../tests/fixtures/tier-five").then(({ createTierFiveRunFixture }) => setRun(createTierFiveRunFixture()));
     } else if (params.get("fixture") === "cadence-failure") {
-      void import("../../../../tests/fixtures/cadence-failure").then(({ createCadenceFailureFixture }) => {
-        setRun(createCadenceFailureFixture());
+      void import("../../../../tests/fixtures/cadence-failure").then(({ createCadenceFailureFixture, createOverlappingOpeningFixture }) => {
+        setRun(params.get("pattern") === "overlap" ? createOverlappingOpeningFixture() : createCadenceFailureFixture());
         setCertifiedFixtureReady(true);
       });
     } else if (params.get("fixture") === "cadence-transition") {

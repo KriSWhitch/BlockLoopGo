@@ -22,6 +22,7 @@ export function createCadenceFailureFixture() {
           run.inputDown();
           releaseAt = cue.publishedAtMs + openingHoldMs;
         }
+
         return output?.(cue) ?? true;
       });
     },
@@ -37,4 +38,20 @@ export function createCadenceFailureFixture() {
       run.update(elapsedMs);
     },
   };
+}
+
+export function createOverlappingOpeningFixture() {
+  const kiosk = STANDARD_PROFILE.patterns[0]!;
+  const patterns = [
+    { id: "high-aircraft", firstTier: 3, solids: [{ variant: "high-aircraft" as const, rate: -0.0032 }] },
+    kiosk,
+  ];
+  // Repeat a 135° opening followed by two 180° gaps: high aircraft, kiosk, high aircraft.
+  const samples = [0.2, 0.2, 0.2, 0, 0, 0.1, 0.9, 0.1];
+  let index = 0;
+  return createCertifiedPresentation({
+    profile: { ...STANDARD_PROFILE, patterns },
+    initialTier: 5,
+    randomSource: () => samples[index++ % samples.length]!,
+  });
 }

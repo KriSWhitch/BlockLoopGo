@@ -62,36 +62,33 @@ for (const tier of [1, 2, 3, 4, 5]) for (const viewport of [
   await page.getByRole("button", { name: "Start run" }).click();
 
   const canvas = page.locator(".playfield canvas").last();
-  const sampleCanvas = () => canvas.evaluate((el: HTMLCanvasElement) => {
+  await canvas.evaluate((el: HTMLCanvasElement) => {
     const ctx = el.getContext("2d")!;
-    const data = ctx.getImageData(0, 0, el.width, el.height).data;
     const reference = document.createElement("canvas").getContext("2d")!;
     reference.fillStyle = getComputedStyle(el).getPropertyValue("--obstacle").trim();
     reference.fillRect(0, 0, 1, 1);
     const [r, g, b] = reference.getImageData(0, 0, 1, 1).data;
-    let count = 0;
-    for (let index = 0; index < data.length; index += 4) {
-      if (data[index] === r && data[index + 1] === g && data[index + 2] === b && data[index + 3] === 255) count++;
-    }
-    return { activeMs: Number(el.dataset.activeMs), pixels: count };
+    const observer = new MutationObserver(() => {
+      const data = ctx.getImageData(0, 0, el.width, el.height).data;
+      let count = 0;
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === r && data[index + 1] === g && data[index + 2] === b && data[index + 3] === 255) count++;
+      }
+      if (count >= 20 && el.dataset.testFirstSilhouette === undefined) {
+        el.dataset.testFirstSilhouette = el.dataset.activeMs;
+        el.dataset.testSilhouettePixels = String(count);
+      }
+      el.dataset.testLatestPixels = String(count);
+    });
+    observer.observe(el, { attributes: true, attributeFilter: ["data-active-ms"] });
   });
-  let firstVisibleAt = 0;
-  let firstSilhouettePixels = 0;
-  for (let frame = 0; frame < 100; frame++) {
-    await page.clock.runFor(50);
-    const { activeMs, pixels } = await sampleCanvas();
-    if (pixels >= 20) {
-      firstVisibleAt = activeMs;
-      firstSilhouettePixels = pixels;
-      break;
-    }
-    expect(activeMs).toBeLessThan(certificate.responseDemandMs);
-  }
+  await page.clock.runFor(certificate.solids[0].visibleFromMs + 160);
+  await expect(canvas).toHaveAttribute("data-test-first-silhouette", /\d/);
+  const firstVisibleAt = Number(await canvas.getAttribute("data-test-first-silhouette"));
   expect(firstVisibleAt).toBeGreaterThanOrEqual(certificate.solids[0].visibleFromMs);
   expect(certificate.responseDemandMs - firstVisibleAt).toBeGreaterThanOrEqual(certificate.minimumLeadMs);
-
   await page.clock.runFor(160);
-  expect((await sampleCanvas()).pixels).toBe(firstSilhouettePixels);
+  expect(await canvas.getAttribute("data-test-latest-pixels")).toBe(await canvas.getAttribute("data-test-silhouette-pixels"));
 });
 
 for (const notices of [true, false]) test(`publishes simultaneous certified warnings and the opening with notices ${notices ? "on" : "off"}`, async ({ page }) => {

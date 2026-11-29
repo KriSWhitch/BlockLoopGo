@@ -9,7 +9,9 @@ export function createCertifiedEncounterFixture(patternId: string | null, tier =
     ],
   });
   if (patternId && STANDARD_PATTERNS.some(({ id }) => id === patternId)) {
-    return createCertifiedPresentation({ initialTier: tier, initialApproaches: [{ patternId, centerMs: 4000 }] });
+    return createCertifiedPresentation({
+      initialTier: tier, waitForVisibleFrame: true, initialApproaches: [{ patternId, centerMs: 4000 }],
+    });
   }
   return createCertifiedPresentation();
 }
