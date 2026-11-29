@@ -21,6 +21,12 @@ export const copy = {
   birdWarning: "Bird. Stay on the track.",
   tallBarrierWarning: "Tall barrier. Hold jump.",
   timingMarker: "Timing marker now. Jump.",
+  obstacleAhead: (name: string, response: string) => `${name} ahead. ${response}.`,
+  obstacleClose: (name: string, response: string) => `${name} close. ${response}.`,
+  jump: "Jump",
+  holdJump: "Hold jump",
+  keepGoing: "Keep going",
+  jumpWindowOpen: "Jump window open.",
   persistenceUnavailable: "Results may not persist after this page is closed.",
   readyInstructions: "Start the run, then click or tap the playfield or press Space. Hold to jump higher.",
 } as const;

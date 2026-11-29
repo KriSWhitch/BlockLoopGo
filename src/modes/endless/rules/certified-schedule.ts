@@ -18,7 +18,7 @@ export interface ScheduleClock {
 }
 
 export interface CertifiedCue {
-  kind: "warning" | "opening";
+  kind: "warning" | "opening" | "near";
   encounterId: number;
   approachRevision: number;
   atMs: number;
@@ -33,6 +33,7 @@ interface Approach {
   warningAtMs: number;
   warned: boolean;
   opened: boolean;
+  near: boolean;
 }
 
 export function makeSpeedPath(profile: EncounterProfile, clock: ScheduleClock): SpeedSegment[] {
@@ -179,7 +180,7 @@ export function createCertifiedSchedule(
     const solids = pattern.solids.map(({ variant, rate }, i) => placeObstacle(`${id}:${i}`, variant, center, centerMs, rate));
     const certificate = certifyRoute({ profile, pattern, solids, centerMs, speedPath });
     if (!certificate) return null;
-    return { id, creationSequence: id, approachRevision: revision, certificate, warned: false, opened: false,
+    return { id, creationSequence: id, approachRevision: revision, certificate, warned: false, opened: false, near: false,
       warningAtMs: revision ? clock.activeMs : certificate.warningDeadlineMs };
   }
 
@@ -432,6 +433,7 @@ export function createCertifiedSchedule(
     return Math.min(...approaches.flatMap((item) => [
       item.warned ? Infinity : item.warningAtMs,
       item.opened ? Infinity : item.certificate.window?.openMs ?? Infinity,
+      item.near || item.certificate.window ? Infinity : item.certificate.angularPassageStartMs ?? Infinity,
     ]));
   }
 
@@ -449,6 +451,10 @@ export function createCertifiedSchedule(
       if (!item.opened && item.certificate.window?.openMs === now) {
         if (!deliver("opening")) return false;
         item.opened = true;
+      }
+      if (!item.near && !item.certificate.window && item.certificate.angularPassageStartMs === now) {
+        if (!deliver("near")) return false;
+        item.near = true;
       }
     }
     return true;

@@ -4,6 +4,7 @@ import { MAX_ACTIVE_FRAME_DELTA_MS } from "@/game/motion/frame-clock";
 import type { CertifiedPresentationRun, GameEventHandler, PresentedCue, RunSnapshot } from "../types/endless";
 import type { MotionSpan } from "@/game/types/simulation";
 import { createCertifiedRun } from "./certified-run";
+import { copy } from "../screens/copy";
 
 export function createCertifiedPresentation(options?: Parameters<typeof createCertifiedRun>[0]): CertifiedPresentationRun {
   let run = createCertifiedRun(options);
@@ -23,10 +24,18 @@ export function createCertifiedPresentation(options?: Parameters<typeof createCe
   function bindSimulation() {
     run.subscribePaint(({ cycle, points, atMs }) => emit({ type: "track-completed", cycle, points, atMs }));
     run.subscribeMotion((span) => motionListeners.forEach((listener) => listener(span)));
-    run.setCueOutput((cue) => output?.({
-      kind: cue.kind, encounterId: cue.encounterId, approachRevision: cue.approachRevision, publishedAtMs: cue.publishedAtMs,
-      text: cue.kind === "opening" ? "Timing marker now" : cue.certificate.solids.map(({ variant }) => OBSTACLE_CATALOG[variant].name).join(" and "),
-    }) ?? false);
+    run.setCueOutput((cue) => {
+      const names = cue.certificate.solids.map(({ variant }) => OBSTACLE_CATALOG[variant].name.toLowerCase()).join(" and ");
+      const name = names.charAt(0).toUpperCase() + names.slice(1);
+      const action = cue.certificate.solids.map(({ variant }) => OBSTACLE_CATALOG[variant].action).find(Boolean);
+      const response = action ? action.hold.minMs >= 300 ? copy.holdJump : copy.jump : copy.keepGoing;
+      const text = cue.kind === "warning" ? copy.obstacleAhead(name, response) :
+        cue.kind === "opening" ? copy.jumpWindowOpen : copy.obstacleClose(name, copy.keepGoing);
+      return output?.({
+        kind: cue.kind, encounterId: cue.encounterId, approachRevision: cue.approachRevision,
+        publishedAtMs: cue.publishedAtMs, text,
+      }) ?? false;
+    });
   }
   bindSimulation();
 

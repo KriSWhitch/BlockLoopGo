@@ -2,8 +2,18 @@ import { describe, expect, it } from "vitest";
 import { decodeSettings, EMPTY_SETTINGS } from "@/settings/settings";
 
 describe("accessibility settings", () => {
-  it("defaults Resume Assistance off and reduced motion to system preference", () => {
+  it("defaults Resume Assistance off and on-screen obstacle notices on", () => {
     expect(decodeSettings(null)).toEqual(EMPTY_SETTINGS);
+    expect(EMPTY_SETTINGS.resumeAssistance).toBe(false);
+    expect(EMPTY_SETTINGS.onScreenObstacleNotices).toBe(true);
+  });
+
+  it("restores both accessibility preferences from the persisted settings record", () => {
+    const saved = { ...EMPTY_SETTINGS, resumeAssistance: true, onScreenObstacleNotices: false };
+    expect(decodeSettings(JSON.stringify(saved))).toMatchObject({
+      resumeAssistance: true,
+      onScreenObstacleNotices: false,
+    });
   });
 
   it("validates each persisted setting independently", () => {

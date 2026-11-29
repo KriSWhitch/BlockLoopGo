@@ -6,6 +6,7 @@
   --muted: #b6c1c6;
   --paper: #090d10;
   --surface: #11191e;
+  --outline: #11191e;
   --track: #747d82;
   --accent: #ff765e;
   --accent-ink: #101316;
@@ -22,6 +23,7 @@
   --muted: #f0f0f0;
   --paper: #000000;
   --surface: #10151b;
+  --outline: #10151b;
   --track: #6d767e;
   --accent: #ffe600;
   --focus: #00e5ff;
@@ -33,32 +35,35 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --ink: #253444;
-  --muted: #495c6b;
-  --paper: #e2e9ee;
-  --surface: #f6f9fa;
-  --track: #78838b;
-  --accent: #205365;
+  --ink: #18252d;
+  --muted: #445966;
+  --paper: #eff4f7;
+  --surface: #f9fbfc;
+  --outline: #101820;
+  --track: #657886;
+  --accent: #006c67;
   --accent-ink: #ffffff;
-  --focus: #165476;
-  --border: #5b6973;
-  --paint: #0e2b36;
-  --ball: #542136;
-  --obstacle: #4a2118;
+  --focus: #005c99;
+  --border: #556a78;
+  --paint: #cbe6d5;
+  --ball: #f2b705;
+  --obstacle: #3d7dd4;
 }
 
 [data-theme="light"][data-high-contrast="true"] {
-  --ink: #10191e;
-  --muted: #26363e;
-  --paper: #e1eaef;
-  --surface: #fcfdff;
-  --track: #737e84;
-  --accent: #103645;
-  --focus: #003e66;
-  --border: #16272f;
-  --paint: #081c23;
-  --ball: #440f24;
-  --obstacle: #321009;
+  --ink: #0d171d;
+  --muted: #1e2d36;
+  --paper: #eef3f6;
+  --surface: #ffffff;
+  --outline: #101820;
+  --track: #617485;
+  --accent: #004e52;
+  --accent-ink: #ffffff;
+  --focus: #003e80;
+  --border: #111f29;
+  --paint: #b5e4c8;
+  --ball: #ffc400;
+  --obstacle: #2876c1;
 }
 
 * {
@@ -107,7 +112,7 @@ select:focus-visible {
 }
 
 .playfield {
-  inset: calc(3.75rem + env(safe-area-inset-top))
+  inset: calc(4.5rem + env(safe-area-inset-top))
     max(0.75rem, env(safe-area-inset-right))
     calc(4rem + env(safe-area-inset-bottom))
     max(0.75rem, env(safe-area-inset-left));
@@ -119,7 +124,8 @@ select:focus-visible {
 
 @media (max-height: 480px) and (orientation: landscape) {
   .playfield:not([data-ready="true"]) {
-    inset-block: calc(3.5rem + env(safe-area-inset-top)) calc(2.75rem + env(safe-area-inset-bottom));
+    inset-block-start: calc(4rem + env(safe-area-inset-top));
+    inset-block-end: calc(2.75rem + env(safe-area-inset-bottom));
   }
 
   .active-hud {

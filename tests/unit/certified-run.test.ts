@@ -242,6 +242,41 @@ describe("certified Standard run", () => {
       expect(run.getSnapshot().ordinaryMs).toBe(frozen.ordinaryMs + 1);
     });
 
+    it("preserves earned score, tier, and painted progress while replaying the safe approach", () => {
+      const run = createCertifiedRun({ initialApproaches: [{ patternId: "kiosk", centerMs: 2000 }] });
+      run.setCueOutput(() => true);
+      run.start();
+      run.advance(10000);
+      run.advance(10000);
+      const before = run.getSnapshot();
+
+      run.pause();
+      expect(run.resume(true)).toBe(true);
+      run.advance(10000);
+
+      expect(run.getSnapshot()).toMatchObject({
+        ordinaryMs: before.ordinaryMs,
+        ordinaryAngle: before.ordinaryAngle,
+        survivalPoints: before.survivalPoints,
+        bonusPoints: before.bonusPoints,
+        trackCoverage: before.trackCoverage,
+        tier: before.tier,
+      });
+    });
+
+    it("uses ordinary Resume without changing an encounter when assistance is not committed", () => {
+      const run = createCertifiedRun({ initialApproaches: [{ patternId: "kiosk", centerMs: 2000 }] });
+      run.setCueOutput(() => true);
+      run.start();
+      run.advance(10000);
+      const before = run.getEncounters();
+
+      run.pause();
+      expect(run.resume(false)).toBe(false);
+
+      expect(run.getEncounters()).toEqual(before);
+    });
+
     it.each([["conflicting already-warned aircraft", 4, 2450, false], ["fifth-tier ordinary spacing", 5, 2830, false],
       ["valid fifth-tier reprojected reservations", 5, 3600, true]] as const)(
       "handles %s during assisted resume", (_label, initialTier, centerMs, accepted) => {
@@ -291,9 +326,13 @@ describe("certified Standard run", () => {
       expect(run.getSnapshot().activeMs).toBe(publications[0].publishedAtMs);
       expect(passage - publications[0].publishedAtMs).toBeGreaterThanOrEqual(200 - 1e-8);
       run.advance(1000);
+      expect(publications).toHaveLength(2);
+      expect(publications[1].kind).toBe("near");
+      expect(publications[1].publishedAtMs).toBeCloseTo(passage, 8);
+      run.advance(1000);
       expect(run.getSnapshot().state).toBe("active");
       expect(run.getEncounters()).toHaveLength(0);
-      expect(publications).toHaveLength(1);
+      expect(publications).toHaveLength(2);
     },
   );
 

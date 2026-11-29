@@ -34,6 +34,7 @@ test("persists high contrast and reduced motion preferences", async ({ page }) =
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByLabel("Resume Assistance")).not.toBeChecked();
+  await expect(page.getByLabel("On-screen obstacle notices")).toBeChecked();
   await page.getByLabel("High contrast").check();
   await expect(page.locator(".run-panel")).toHaveAttribute("data-high-contrast", "true");
   await page.getByLabel("Reduced motion").selectOption("on");
@@ -52,6 +53,58 @@ test("persists high contrast and reduced motion preferences", async ({ page }) =
   await page.getByRole("button", { name: "Start run" }).click();
   await page.waitForTimeout(300);
   await expect(page.locator(".current-score")).not.toHaveText("0");
+});
+
+test("keeps Light text, control, focus contrast and persisted appearance selections", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await page.getByLabel("Theme").selectOption("light");
+  for (const [name, highContrast, textMinimum] of [
+    ["Light", false, 4.5],
+    ["Light High Contrast", true, 7],
+  ] as const) {
+    if (highContrast) await page.getByLabel("High contrast").check();
+    else await page.getByLabel("High contrast").uncheck();
+    const ratios = await page.locator(".run-panel").evaluate((panel) => {
+      const style = getComputedStyle(panel);
+      const context = document.createElement("canvas").getContext("2d");
+      if (!context) throw new Error("Unable to create a color measurement context.");
+      const parse = (value: string) => {
+        if (!value.trim()) throw new Error("A required contrast color is missing.");
+        context.fillStyle = value;
+        context.fillRect(0, 0, 1, 1);
+        return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+      };
+      const luminance = (color: number[]) => {
+        const linear = color.map((component) => {
+          const value = component / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+      };
+      const ratio = (foreground: string, background: string) => {
+        const values = [luminance(parse(foreground)), luminance(parse(background))].sort((a, b) => b - a);
+        return (values[0]! + 0.05) / (values[1]! + 0.05);
+      };
+      return {
+        text: ratio(style.getPropertyValue("--ink"), style.getPropertyValue("--surface")),
+        muted: ratio(style.getPropertyValue("--muted"), style.getPropertyValue("--surface")),
+        border: ratio(style.getPropertyValue("--border"), style.getPropertyValue("--surface")),
+        focus: ratio(style.getPropertyValue("--focus"), style.getPropertyValue("--surface")),
+      };
+    });
+    expect(ratios.text, `${name} primary text`).toBeGreaterThanOrEqual(textMinimum);
+    expect(ratios.muted, `${name} secondary text`).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.border, `${name} control boundaries`).toBeGreaterThanOrEqual(3);
+    expect(ratios.focus, `${name} focus indicator`).toBeGreaterThanOrEqual(3);
+  }
+
+  await page.getByLabel("High contrast").check();
+  await page.reload();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Theme")).toHaveValue("light");
+  await expect(page.getByLabel("High contrast")).toBeChecked();
 });
 
 test("follows the system reduced-motion preference until the player overrides it", async ({ page }) => {

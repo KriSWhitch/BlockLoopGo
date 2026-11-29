@@ -103,7 +103,8 @@ export function RunPanel() {
     if (params.get("fixture") === "certified-encounter") {
       void import("../../../../tests/fixtures/certified-encounter").then(({ createCertifiedEncounterFixture }) => {
         const tier = Number(params.get("tier"));
-        setRun(createCertifiedEncounterFixture(params.get("pattern"), Number.isInteger(tier) && tier >= 1 && tier <= 5 ? tier : 5));
+        const profile = params.get("profile") === "simplified" ? "simplified" : "standard";
+        setRun(createCertifiedEncounterFixture(params.get("pattern"), Number.isInteger(tier) && tier >= 1 && tier <= 5 ? tier : 5, profile));
         setCertifiedFixtureReady(true);
       });
     } else if (params.get("fixture") === "tier5") {
@@ -234,11 +235,12 @@ export function RunPanel() {
       visibleEncounterId.current = cue.encounterId;
       flushSync(() => {
         setCertifiedOutput((previous) => cue.kind === "warning"
-          ? { ...previous, warnings: [...previous.warnings.slice(-7), cue] }
-          : { ...previous, timing: cue });
+        ? { ...previous, warnings: [...previous.warnings.slice(-7), cue],
+          timing: cue.approachRevision > 0 ? null : previous.timing }
+        : { ...previous, timing: cue });
         setVisibleCue(cue.text);
       });
-      if (cue.kind === "opening") audioRef.current?.playMarker();
+      if (cue.kind !== "warning") audioRef.current?.playMarker();
       return true;
     });
     return () => run.setCueOutput(undefined);
@@ -422,7 +424,7 @@ export function RunPanel() {
             {visibleCue}
           </p>
         )}
-        <header className={`game-header relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pt-[calc(0.375rem+env(safe-area-inset-top))] pb-1.5 ${active ? "pointer-events-none z-30" : ""}`}>
+        <header className={`game-header relative grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pt-[max(14px,calc(0.875rem+env(safe-area-inset-top)))] pb-1.5 ${active ? "pointer-events-none z-30" : ""}`}>
           <div className="min-w-0">
             <p className="m-0 text-[0.65rem] font-bold tracking-[0.16em] text-[var(--muted)]">ENDLESS MODE</p>
             <h1 className="m-0 text-base font-bold leading-tight sm:text-xl">{copy.title}</h1>

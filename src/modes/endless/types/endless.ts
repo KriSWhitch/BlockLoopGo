@@ -152,7 +152,7 @@ export interface RulesViewProps {
 }
 
 export interface PresentedCue {
-  kind: "warning" | "opening";
+  kind: "warning" | "opening" | "near";
   encounterId: number;
   approachRevision: number;
   publishedAtMs: number;

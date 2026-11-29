@@ -20,7 +20,7 @@ describe("Simplified certified encounters", () => {
     const published: number[] = [];
     while (Number.isFinite(schedule.nextBoundary())) {
       expect(schedule.publish(schedule.nextBoundary(), (cue) => {
-        if (cue.encounterId === next.id) {
+        if (cue.encounterId === next.id && cue.kind === "warning") {
           expect(cue.kind).toBe("warning");
           published.push(cue.atMs);
         }
@@ -38,8 +38,7 @@ describe("Simplified certified encounters", () => {
     const run = createCertifiedRun({ profile, initialTier: 5, initialApproaches: [{ patternId, centerMs }] });
     const warnings: number[] = [];
     run.setCueOutput(({ kind, publishedAtMs }) => {
-      expect(kind).toBe("warning");
-      warnings.push(publishedAtMs);
+      if (kind === "warning") warnings.push(publishedAtMs);
       return true;
     });
     run.start();
@@ -49,6 +48,7 @@ describe("Simplified certified encounters", () => {
     run.advance(30000);
     expect(warnings).toHaveLength(1);
     expect(passage - warnings[0]).toBeCloseTo(1500, 8);
+    run.advance(10000);
     run.advance(10000);
     expect(run.getEncounters()).toHaveLength(0);
     expect(run.getSnapshot().state).toBe("active");
@@ -111,11 +111,13 @@ describe("Simplified certified encounters", () => {
         const passage = centerMs + (leadingRay - Math.asin(0.056)) * 180 / Math.PI /
           (profile.speedDegreesPerMs[4] - certificate.solids[0].degreesPerMs);
         expect(passage - cues[0].publishedAtMs).toBeGreaterThanOrEqual(1500 - 1e-8);
+        run.advance(15000);
+        expect(cues[1]).toMatchObject({ kind: "near", publishedAtMs: certificate.angularPassageStartMs });
       }
       run.advance(15000);
       expect(run.getSnapshot().state).toBe("active");
       expect(run.getEncounters()).toHaveLength(0);
-      expect(cues.map(({ kind }) => kind)).toEqual(certificate.window ? ["warning", "opening"] : ["warning"]);
+      expect(cues.map(({ kind }) => kind)).toEqual(certificate.window ? ["warning", "opening"] : ["warning", "near"]);
     },
   );
 
@@ -133,7 +135,7 @@ describe("Simplified certified encounters", () => {
         expect(cue.publishedAtMs).toBeGreaterThanOrEqual(priorExit);
         priorExit = cue.certificate.exitMs;
         seen.add(cue.certificate.patternId);
-      } else {
+      } else if (cue.kind === "opening") {
         run.inputDown();
         releaseAt = cue.publishedAtMs + cue.certificate.window!.hold.minMs;
       }

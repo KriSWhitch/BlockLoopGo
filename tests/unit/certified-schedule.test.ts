@@ -199,6 +199,47 @@ describe("certified schedule transactions", () => {
     expect(cues).toEqual([[0, "warning"], [0, "opening"], [1, "warning"], [1, "opening"], [2, "warning"], [2, "opening"]]);
   });
 
+  it("publishes one no-action near cue at angular passage after its early warning", () => {
+    const clock = { ...initial, tierFloor: 4 };
+    const schedule = createCertifiedSchedule(profile);
+    const approach = schedule.admit("mid-aircraft", 3000, clock)!;
+    const publications: { kind: string; atMs: number }[] = [];
+    const output = (cue: { kind: string; atMs: number }) => {
+      publications.push({ kind: cue.kind, atMs: cue.atMs });
+      return true;
+    };
+
+    expect(approach.certificate.window).toBeNull();
+    expect(approach.certificate.angularPassageStartMs).not.toBeNull();
+    const warningAt = schedule.nextBoundary();
+    expect(schedule.publish(warningAt, output)).toBe(true);
+    expect(publications).toEqual([{ kind: "warning", atMs: warningAt }]);
+
+    const passageAt = approach.certificate.angularPassageStartMs!;
+    expect(schedule.nextBoundary()).toBe(passageAt);
+    expect(passageAt - warningAt).toBeGreaterThanOrEqual(200);
+    expect(schedule.publish(passageAt, output)).toBe(true);
+    expect(publications).toEqual([
+      { kind: "warning", atMs: warningAt },
+      { kind: "near", atMs: passageAt },
+    ]);
+  });
+
+  it("keeps jump encounters to a single opening cue instead of duplicating a near alert", () => {
+    const schedule = createCertifiedSchedule(profile);
+    const approach = schedule.admit("kiosk", 2000, initial)!;
+    const publications: string[] = [];
+    const output = (cue: { kind: string }) => {
+      publications.push(cue.kind);
+      return true;
+    };
+
+    schedule.publish(approach.warningAtMs, output);
+    schedule.publish(approach.certificate.window!.openMs, output);
+
+    expect(publications).toEqual(["warning", "opening"]);
+  });
+
   it("retains a promised route on a tier change and rejects late candidates without modifying it", () => {
     const schedule = createCertifiedSchedule(profile);
     const original = schedule.admit("kiosk", 11200, { ...initial, activeMs: 9200, ordinaryMs: 9200, angle: 662.4, ordinaryAngle: 662.4 })!;

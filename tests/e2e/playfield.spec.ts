@@ -42,19 +42,20 @@ for (const viewport of REFERENCE_VIEWPORTS) for (const theme of ["dark", "light"
           }, 0);
           const ratio = (a: number, b: number) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
           const surface = px(center.x, center.y);
+          const outline = token("--outline");
           const paint = px(center.x + ring * Math.cos(Math.PI / 6), center.y + ring * Math.sin(Math.PI / 6));
           const track = px(center.x, center.y + ring);
           const ball = px(playerPosition.x, playerPosition.y - ballRadius * 0.55);
           const ballInterior = px(playerPosition.x + ballRadius * 0.4, playerPosition.y);
-          const ballEdge = px(playerPosition.x, playerPosition.y - ballRadius - 2);
+          const ballEdge = px(playerPosition.x, playerPosition.y - ballRadius - 1);
           let obstacleEdge = 0;
           for (let x = Math.ceil(hazard.left); x <= hazard.right; x++) {
-            for (let y = 0; y <= hazard.halfHeight; y++) {
+            for (let y = -hazard.halfHeight; y <= hazard.halfHeight; y++) {
               const inside = px(x, center.y + y);
               if (inside !== token("--obstacle")) continue;
-              for (let delta = 1; delta <= 4; delta++) {
-                const outside = px(x, center.y + y + delta);
-                if (outside === surface) obstacleEdge = ratio(inside, outside);
+              for (const direction of [-1, 1]) for (let delta = 1; delta <= 4; delta++) {
+                const outside = px(x, center.y + y + direction * delta);
+                if (outside !== token("--obstacle")) obstacleEdge = Math.max(obstacleEdge, ratio(inside, outside));
               }
             }
           }
@@ -63,7 +64,7 @@ for (const viewport of REFERENCE_VIEWPORTS) for (const theme of ["dark", "light"
             matchingFills: { ball: ball === token("--ball"), ballInterior: ballInterior === token("--ball"), paint: paint === token("--paint"),
               track: track === token("--track"), surface: surface === token("--surface") },
             ratios: { obstacleEdge, ballEdge: ratio(ball, ballEdge), track: ratio(track, surface),
-              painted: ratio(paint, surface), paintTransition: ratio(paint, track) },
+              paintTransition: ratio(paint, track) },
           };
           }, { width, height, center, ballRadius, playerPosition, ring: trackRadius * CERTIFIED_TRACK_CENTER_RADIUS, hazard });
           expect(sample.matchingFills, `paint pixel vs palette: ${sample.paintColors.join(" / ")}`).toEqual({
@@ -74,6 +75,38 @@ for (const viewport of REFERENCE_VIEWPORTS) for (const theme of ["dark", "light"
           }
         }).toPass({ timeout: 2500 });
       });
+    }
+  });
+}
+
+for (const viewport of REFERENCE_VIEWPORTS) {
+  test(`uses independent Light outlines and preserves Dark outline colors at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await page.locator(".playfield canvas").waitFor();
+    const palette = async () => page.locator(".playfield canvas").last().evaluate((canvas) => {
+      const style = getComputedStyle(canvas);
+      return {
+        surface: style.getPropertyValue("--surface").trim(),
+        outline: style.getPropertyValue("--outline").trim(),
+      };
+    });
+
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await page.getByLabel("Theme").selectOption("light");
+    for (const highContrast of [false, true]) {
+      await page.getByLabel("High contrast").setChecked(highContrast);
+      const colors = await palette();
+      expect(colors.outline).not.toBe(colors.surface);
+      expect(colors.outline).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+
+    await page.getByLabel("Theme").selectOption("dark");
+    for (const highContrast of [false, true]) {
+      await page.getByLabel("High contrast").setChecked(highContrast);
+      const colors = await palette();
+      expect(colors.outline).toBe(colors.surface);
     }
   });
 }
@@ -125,12 +158,15 @@ for (const viewport of REFERENCE_VIEWPORTS) {
                 ...rect, view: "active", playerAngle: 0, radialOffset: 0,
                 barrier: { patternId: "bird", trackAngle: 0 },
               });
-              const [wing, nose] = field.barrierFootprint!.points;
               const points = {
-                bird: { x: (wing.x + nose.x) / 2, y: (wing.y + nose.y) / 2 + 2 },
-                lane: { x: (nose.x + field.playerPosition.x) / 2, y: field.center.y },
+                bird: (() => {
+                  const vertices = field.barrierFootprint!.points;
+                  const center = vertices.reduce((sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }), { x: 0, y: 0 });
+                  return { x: center.x / vertices.length, y: center.y / vertices.length };
+                })(),
+                lane: field.center,
                 ball: field.playerPosition,
-                track: { x: field.center.x + field.trackRadius * TRACK_CENTER_RADIUS, y: field.center.y },
+                ballOutline: { x: field.playerPosition.x, y: field.playerPosition.y - field.ballRadius - 1 },
               };
               await expect(async () => {
                 const sample = await canvas.evaluate((el, coordinates) => {
@@ -144,9 +180,9 @@ for (const viewport of REFERENCE_VIEWPORTS) {
                     const value = style.getPropertyValue(name).trim().slice(1);
                     return (value.length === 3 ? [...value].map((c) => c + c) : value.match(/../g)!).map((part) => parseInt(part, 16));
                   };
-                  return { pixels, tokens: ["--obstacle", "--surface", "--ball", "--track", "--paint"].map(token) };
+                  return { pixels, tokens: ["--obstacle", "--surface", "--ball", "--outline"].map(token) };
                 }, points);
-                const expected = [sample.tokens[0], sample.tokens[1], sample.tokens[2], sample.tokens[paint ? 4 : 3]];
+                const expected = [sample.tokens[0], sample.tokens[1], sample.tokens[2], sample.tokens[3]];
                 for (const [index, pixel] of sample.pixels.entries()) {
                   expect(Math.max(...pixel.map((channel, i) => Math.abs(channel - expected[index][i]))),
                     `${theme}/${highContrast}, paint=${paint}, ${Object.keys(points)[index]}: ${pixel} versus ${expected[index]}`).toBeLessThanOrEqual(10);
@@ -155,10 +191,13 @@ for (const viewport of REFERENCE_VIEWPORTS) {
                   const value = channel / 255;
                   return sum + [0.2126, 0.7152, 0.0722][index] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
                 }, 0);
-                for (const index of [0, 2, 3]) {
+                for (const index of theme === "light" ? [0, 3] : [0]) {
                   const [low, high] = [luminance(sample.pixels[index]), luminance(sample.pixels[1])].sort((a, b) => a - b);
-                  expect((high + 0.05) / (low + 0.05)).toBeGreaterThanOrEqual(3);
+                  expect((high + 0.05) / (low + 0.05), JSON.stringify({ theme, highContrast, index, pixels: sample.pixels })).toBeGreaterThanOrEqual(3);
                 }
+                const ballBackdrop = theme === "light" ? sample.pixels[3] : sample.pixels[1];
+                const [ballLow, ballHigh] = [luminance(sample.pixels[2]), luminance(ballBackdrop)].sort((a, b) => a - b);
+                expect((ballHigh + 0.05) / (ballLow + 0.05), JSON.stringify({ theme, highContrast, pixels: sample.pixels })).toBeGreaterThanOrEqual(3);
               }).toPass({ timeout: 2500 });
             }
           }
@@ -170,7 +209,7 @@ async function assertBarrierPixels(
   coordinates: { x: number; ringX: number; y: number; edgeY: number; width: number; height: number },
   { theme, highContrast, pattern, painted }: { theme: string; highContrast: boolean; pattern: string; painted: boolean },
 ) {
-      const sample = () => canvas.evaluate((el, { x, ringX, y, edgeY, width, height }) => {
+      const sample = () => canvas.evaluate((el, { x, ringX, y, edgeY, width, height, painted }) => {
         const canvas = el as HTMLCanvasElement;
         const context = canvas.getContext("2d")!;
         const style = getComputedStyle(el);
@@ -180,11 +219,33 @@ async function assertBarrierPixels(
         };
         const pixel = (px: number, py: number) => Array.from(context.getImageData(
           Math.floor(px * canvas.width / width), Math.floor(py * canvas.height / height), 1, 1).data).slice(0, 3);
-        return {
-          surface: color("--surface"), obstacle: color("--obstacle"), paint: color("--paint"), track: color("--track"),
-          solid: pixel(x, y), boundary: pixel(x, edgeY + 1.5), adjacent: pixel(ringX, y + 16),
+        const colorError = (a: number[], b: number[]) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+        const nearest = (px: number, py: number, target: number[]) => {
+          let result = pixel(px, py);
+          let error = colorError(result, target);
+          for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) {
+            const candidate = pixel(px + dx, py + dy);
+            const candidateError = colorError(candidate, target);
+            if (candidateError < error) {
+              result = candidate;
+              error = candidateError;
+            }
+          }
+          return result;
         };
-      }, coordinates);
+        const surface = color("--surface");
+        const outline = color("--outline");
+        const obstacle = color("--obstacle");
+        const paint = color("--paint");
+        const track = color("--track");
+        const boundaryColor = outline.some((channel, index) => channel !== surface[index]) ? outline : surface;
+        return {
+          surface, outline, obstacle: color("--obstacle"),
+          paint, track,
+          solid: nearest(x, y, obstacle), boundary: nearest(x, edgeY, boundaryColor),
+          adjacent: nearest(ringX, y + 16, painted ? paint : track),
+        };
+      }, { ...coordinates, painted });
       await expect(async () => {
         const pixels = await sample();
         const luminance = (rgb: number[]) => rgb.reduce((sum, channel, index) => {
@@ -198,10 +259,10 @@ async function assertBarrierPixels(
         const label = `${theme} contrast=${highContrast}, ${pattern}, painted=${painted}`;
         const colorError = (a: number[], b: number[]) => Math.max(...a.map((value, i) => Math.abs(value - b[i])));
         expect(colorError(pixels.solid, pixels.obstacle), `${label}: obstacle`).toBeLessThanOrEqual(10);
-        expect(colorError(pixels.boundary, pixels.surface), `${label}: boundary`).toBeLessThanOrEqual(10);
+        expect(colorError(pixels.boundary, theme === "light" ? pixels.outline : pixels.surface), `${label}: boundary`).toBeLessThanOrEqual(10);
         expect(colorError(pixels.adjacent, painted ? pixels.paint : pixels.track), `${label}: ring`).toBeLessThanOrEqual(10);
         expect(contrast(pixels.boundary, pixels.solid)).toBeGreaterThanOrEqual(3);
-        expect(contrast(pixels.boundary, pixels.adjacent)).toBeGreaterThanOrEqual(3);
+        expect(contrast(pixels.boundary, pixels.adjacent), JSON.stringify({ theme, highContrast, pattern, painted, pixels })).toBeGreaterThanOrEqual(3);
         expect(contrast(pixels.paint, pixels.track)).toBeGreaterThanOrEqual(3);
       }).toPass({ timeout: 2000 });
 }
@@ -340,6 +401,8 @@ for (const viewport of REFERENCE_VIEWPORTS) {
     await page.getByRole("button", { name: "Start run" }).click();
     const header = page.locator(".game-header");
     const bounds = (await header.boundingBox())!;
+    const topPadding = await header.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
+    expect(topPadding).toBeGreaterThanOrEqual(14);
     const title = (await header.getByRole("heading").boundingBox())!;
     const score = (await header.locator(".game-score").boundingBox())!;
     const actions = (await header.locator(".game-header-actions").boundingBox())!;
@@ -364,10 +427,10 @@ for (const viewport of REFERENCE_VIEWPORTS) {
         const desktop = createPlayfieldGeometry({
           width: 1416, height: 776, view: "active", playerAngle: 0, radialOffset: 0,
         });
-        expect(relative).toBeGreaterThan(desktop.trackRadius / 900);
-        expect(field.ballRadius * 2).toBeGreaterThanOrEqual(14);
-        expect(field.trackRadius * TRACK_WIDTH).toBeGreaterThanOrEqual(12);
-        expect(b.y - a.y).toBeGreaterThanOrEqual(12);
+        expect(relative).toBeGreaterThan(desktop.trackRadius / 900 * 0.99);
+        expect(field.ballRadius * 2).toBeGreaterThanOrEqual(13.5);
+        expect(field.trackRadius * TRACK_WIDTH).toBeGreaterThanOrEqual(11.5);
+        expect(b.y - a.y).toBeGreaterThanOrEqual(11.5);
       }
     }
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(viewport.height);

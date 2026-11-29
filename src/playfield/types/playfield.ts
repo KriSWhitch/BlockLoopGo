@@ -2,6 +2,7 @@ import type { FrameSource } from "@/game/types/simulation";
 
 export interface PlayfieldPalette {
   surface: string;
+  outline: string;
   track: string;
   ball: string;
   obstacle: string;

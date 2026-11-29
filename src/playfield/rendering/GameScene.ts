@@ -93,6 +93,7 @@ export class GameScene extends Phaser.Scene {
     const radius = geometry.trackRadius;
     const trackColor = Phaser.Display.Color.HexStringToColor(this.palette.track).color;
     const surfaceColor = Phaser.Display.Color.HexStringToColor(this.palette.surface).color;
+    const outlineColor = Phaser.Display.Color.HexStringToColor(this.palette.outline).color;
     const paintColor = Phaser.Display.Color.HexStringToColor(this.palette.paint).color;
     const obstacleColor = Phaser.Display.Color.HexStringToColor(this.palette.obstacle).color;
     const playerColor = Phaser.Display.Color.HexStringToColor(this.palette.ball).color;
@@ -144,21 +145,28 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    graphics.lineStyle(2, surfaceColor);
+    graphics.lineStyle(2, outlineColor);
     graphics.strokeCircle(px, py, geometry.ballRadius + 1);
     for (const { detail, points } of obstacles) {
       graphics.fillStyle(obstacleColor);
       graphics.fillPoints(points, true);
+      if (outlineColor !== surfaceColor) {
+        graphics.lineStyle(detail === "detached" ? 1.5 : 2, outlineColor);
+        for (const [index, point] of points.entries()) {
+          const next = points[(index + 1) % points.length]!;
+          graphics.lineBetween(point.x, point.y, next.x, next.y);
+        }
+      }
       if (detail === "detached") {
         const [left, nose, right] = points;
         const interior = Phaser.Math.Linear(left.x, right.x, 0.5);
         const center = { x: interior, y: Phaser.Math.Linear(left.y, right.y, 0.5) };
-        graphics.lineStyle(radius * OBSTACLE_DETAIL_WIDTH, surfaceColor);
+        graphics.lineStyle(radius * OBSTACLE_DETAIL_WIDTH, outlineColor);
         graphics.lineBetween(center.x, center.y, Phaser.Math.Linear(center.x, nose.x, 0.6), Phaser.Math.Linear(center.y, nose.y, 0.6));
       } else {
         const base = { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 };
         const tip = points.length === 3 ? points[2] : { x: (points[2].x + points[3].x) / 2, y: (points[2].y + points[3].y) / 2 };
-        graphics.lineStyle(radius * OBSTACLE_DETAIL_WIDTH, surfaceColor);
+        graphics.lineStyle(radius * OBSTACLE_DETAIL_WIDTH, outlineColor);
         graphics.lineBetween(Phaser.Math.Linear(base.x, tip.x, 0.2), Phaser.Math.Linear(base.y, tip.y, 0.2),
           Phaser.Math.Linear(base.x, tip.x, 0.48), Phaser.Math.Linear(base.y, tip.y, 0.48));
       }

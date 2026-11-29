@@ -3,6 +3,16 @@ import { createPlayfieldGeometry, pointAt, projectPoint } from "../../src/game/g
 import { createCertifiedSchedule } from "../../src/modes/endless/rules/certified-schedule";
 import { STANDARD_PROFILE } from "../../src/modes/endless/rules/profiles";
 
+const warningCopy: Record<string, string> = {
+  kiosk: "Kiosk ahead. Jump.",
+  tower: "Tower ahead. Hold jump.",
+  spire: "Spire ahead. Hold jump.",
+  "low-aircraft": "Low aircraft ahead. Jump.",
+  "mid-aircraft": "Mid aircraft ahead. Keep going.",
+  "high-aircraft": "High aircraft ahead. Keep going.",
+  "kiosk-high": "Kiosk and high aircraft ahead. Jump.",
+};
+
 test("reports cadence-failure termination accessibly without treating it as a pass", async ({ page }) => {
   await page.clock.install();
   await page.goto("/?fixture=cadence-failure");
@@ -106,13 +116,13 @@ for (const notices of [true, false]) test(`publishes simultaneous certified warn
   await page.clock.runFor(64);
   await page.clock.fastForward(3000);
   const entries = warnings.locator("[data-published-at]");
-  await expect(entries).toHaveText(["Kiosk", "High Aircraft"]);
+  await expect(entries).toHaveText([warningCopy.kiosk!, warningCopy["high-aircraft"]!]);
   await expect(entries.nth(0)).toHaveAttribute("data-published-at", "500");
   await expect(entries.nth(1)).toHaveAttribute("data-published-at", "500");
   await expect(timing).toBeEmpty();
   await expect(page.locator("[data-obstacle-notice]")).toHaveCount(notices ? 1 : 0);
   await page.clock.fastForward(3000);
-  await expect(timing).toHaveText("Timing marker now");
+  await expect(timing).toHaveText("Jump window open.");
   await expect(timing.locator("[data-published-at]")).toHaveAttribute("data-published-at", "1120");
   await expect(page.locator("[data-obstacle-notice]")).toHaveCount(notices ? 1 : 0);
   await expect(page.getByRole("button", { name: "Jump" })).toBeVisible();
@@ -132,8 +142,8 @@ for (const [pattern, name] of [
     await expect(canvas).toBeVisible();
     await page.getByRole("button", { name: "Start run" }).click();
     await page.clock.runFor(64);
-    await page.clock.fastForward(2500);
-    await expect(warnings).toHaveText(name);
+    for (let frame = 0; frame < 1000 && await warnings.locator("span").count() === 0; frame++) await page.clock.runFor(16);
+    await expect(warnings).toHaveText(warningCopy[pattern]!);
     const matchingPixels = await canvas.evaluate((el) => {
       const source = el as HTMLCanvasElement;
       const reference = document.createElement("canvas").getContext("2d")!;
@@ -176,11 +186,12 @@ for (const [pattern, name] of [
 
     if (pattern === "mid-aircraft" || pattern === "high-aircraft") {
       await page.clock.fastForward(1000);
-      await expect(timing).toBeEmpty();
+      await expect(timing).toHaveText(pattern === "mid-aircraft"
+        ? "Mid aircraft close. Keep going." : "High aircraft close. Keep going.");
       await expect(page.getByRole("button", { name: "Jump" })).toBeVisible();
     } else if (pattern === "kiosk-high") {
       await page.clock.fastForward(1000);
-      await expect(timing).toHaveText("Timing marker now");
+      await expect(timing).toHaveText("Jump window open.");
     }
   });
 }
@@ -236,6 +247,65 @@ test("assists a barrier after its marker but does not delay a bird", async ({ pa
   await expect(visibleCue("Tall barrier. Hold jump.")).toBeVisible();
   await expect(warning).toHaveText("Tall barrier. Hold jump.");
 });
+
+const resumeTrials = [
+  ["standard", "kiosk", 240],
+  ["standard", "tower", 343],
+  ["standard", "low-aircraft", 251],
+  ["standard", "spire", 494],
+  ["standard", "kiosk-high", 240],
+  ["simplified", "kiosk", 1200],
+  ["simplified", "tower", 1715],
+  ["simplified", "low-aircraft", 1255],
+  ["simplified", "spire", 2470],
+  ["standard", "kiosk", 240],
+] as const;
+
+for (const [trialIndex, [profile, pattern, holdMs]] of resumeTrials.entries()) {
+  test(`resume trial ${trialIndex + 1} renews ${profile} ${pattern} safely`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(() => {
+      localStorage.setItem("block-loop-go:settings", JSON.stringify({
+        version: 1, resumeAssistance: true, onScreenObstacleNotices: true,
+      }));
+    });
+    await page.clock.install();
+    await page.goto(`/?fixture=certified-encounter&pattern=${pattern}&profile=${profile}&tier=5`);
+    await expect(page.locator("[data-certified-fixture-ready]")).toBeAttached();
+    await expect(page.locator("[data-certified-fixture-ready] .playfield canvas")).toBeVisible();
+    const warnings = page.getByRole("log", { name: "Obstacle warnings" }).locator("span");
+    const timing = page.getByRole("status", { name: "Obstacle timing" }).locator("span");
+    await page.getByRole("button", { name: "Start run" }).click();
+    await page.clock.runFor(64);
+
+    for (let frame = 0; frame < 500 && await warnings.count() === 0; frame++) await page.clock.runFor(16);
+    await expect(warnings).toHaveCount(1);
+    await page.clock.runFor(16);
+    const earlyWarning = await warnings.first().textContent();
+    const score = page.locator(".current-score");
+    const preservedScore = await score.textContent();
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("button", { name: "Resume" }).click();
+    await page.clock.runFor(2000);
+    await expect(warnings).toHaveCount(2);
+    await expect(warnings.nth(1)).toHaveText(earlyWarning!);
+    await expect(warnings.nth(1)).toHaveAttribute("data-approach-revision", "1");
+    expect(Number(await score.textContent())).toBeGreaterThanOrEqual(Number(preservedScore));
+
+    for (let frame = 0; frame < 500 && await timing.count() === 0; frame++) await page.clock.runFor(16);
+    await expect(timing).toHaveCount(1);
+    const warningAt = Number(await warnings.nth(1).getAttribute("data-published-at"));
+    const openingAt = Number(await timing.getAttribute("data-published-at"));
+    expect(openingAt - warningAt).toBeGreaterThanOrEqual(profile === "simplified" ? 1500 : 600);
+    await expect(timing).toHaveText("Jump window open.");
+    await page.clock.runFor(profile === "simplified" ? 250 : 32);
+    await page.keyboard.down("Space");
+    await page.clock.runFor(holdMs);
+    await page.keyboard.up("Space");
+    await page.clock.runFor(profile === "simplified" ? 10_000 : 3_000);
+    await expect(page.locator(".run-state")).toHaveAttribute("data-state", "active");
+  });
+}
 
 for (const airborne of [false, true]) {
   test(`bird approach while ${airborne ? "airborne" : "grounded"}`, async ({ page }) => {

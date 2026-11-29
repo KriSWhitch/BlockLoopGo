@@ -3,7 +3,8 @@
 import type { AnnouncementsProps, PublishedAnnouncement } from "./types/cues";
 
 function cueSpan(cue: PublishedAnnouncement) {
-  return <span key={`${cue.encounterId}:${cue.approachRevision}`} data-published-at={cue.publishedAtMs}>{cue.text}</span>;
+  return <span key={`${cue.encounterId}:${cue.approachRevision}`} data-approach-revision={cue.approachRevision}
+    data-published-at={cue.publishedAtMs}>{cue.text}</span>;
 }
 
 export function Announcements({ status, obstacle, scoreMessage, recordMessage, completion, encounterOutput }: AnnouncementsProps) {

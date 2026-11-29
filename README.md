@@ -1,25 +1,86 @@
-# BlockLoopGo
+# 🔁 Block Loop Go
 
-## Development
+## 🎮 Overview
 
-Requirements: Node.js 22.14.0 or newer and npm 10.9.2 or newer.
+Block Loop Go is a small, accessible arcade game about timing your jumps on a
+circular track. The ball moves automatically. You choose when to jump, avoid
+obstacles, and complete painted laps to build your score.
+
+The project was created for a software development portfolio and to demonstrate
+feature development with **SpecKit**: requirements, design decisions, task
+breakdown, implementation, and validation are kept alongside the code in
+[`specs/`](./specs/).
+
+## ✨ Highlights
+
+- One-button gameplay: keyboard, mouse, and touch controls.
+- Three building heights and low, mid, and high aircraft, each with a distinct
+  response.
+- Standard and Simplified difficulty options, including safe combined encounters.
+- Accessibility options for contrast, motion, written notices, and resuming play.
+- Responsive circular playfield, track painting, scoring, and local leaderboards.
+- Automated unit and browser tests across desktop and mobile browsers.
+
+## 🕹️ How to Play
+
+1. Start a run. The ball moves around the track automatically.
+2. Press **Space**, click, or tap the playfield to jump. Hold longer to jump
+   higher, then release to come back down.
+3. Stay on the track by not pressing Jump. Mid and high aircraft pass above the
+   grounded ball. Jump over low aircraft and buildings.
+4. Follow obstacle warnings and the timing cue. Complete painted laps to earn
+   points, and avoid collisions to keep your run going.
+
+For the in-game guide, open **Settings → Rules** before or during a run.
+
+## ♿ Accessibility
+
+The Settings menu includes:
+
+| Option | What it does |
+| --- | --- |
+| **Standard / Simplified** | Choose the regular pace or a slower pace with longer warnings and one obstacle at a time. Applies to the next attempt. |
+| **On-screen obstacle notices** | Show or hide written notices. Screen-reader announcements remain available. |
+| **Dark / Light theme** | Choose the visual theme. |
+| **High contrast** | Increase distinction between important game elements. |
+| **Reduced motion** | Reduce the moving trail or follow the device preference. |
+| **Resume Assistance** | When available, get a fresh response window for a warned jump after pausing. |
+
+The timing cue also has a short sound. Obstacle and timing information is
+available through written and screen-reader announcements.
+
+## 🧱 Technology
+
+### Application
+
+- **Next.js 16** with the App Router and static export
+- **React 19**
+- **TypeScript 5**
+- **Phaser 3** for the game playfield
+- **Tailwind CSS 4** for styling
+
+### Quality and testing
+
+- **Vitest** for unit tests
+- **Playwright** for browser and responsive UI tests
+- **SpecKit** artifacts for feature specifications, planning, and implementation
+
+## 🚀 Run Locally
+
+Requirements: **Node.js 22.14+** and **npm 10.9+**.
 
 ```bash
+git clone https://github.com/KriSWhitch/BlockLoopGo.git
+cd BlockLoopGo
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000 while the development server is running.
+Open [http://localhost:3000](http://localhost:3000).
 
-## Playing
+## 🧪 Validation
 
-Click or tap the playfield, or press Space, to jump. Hold the input to jump
-higher. Use the gear to choose Dark or Light, independently of High Contrast.
-Rolling on the ground paints the track; jumps leave gaps that can be filled on a
-later lap. Completing the ring adds 10 to 50 points depending on the current
-tier and clears it for another cycle. Bonus points do not increase difficulty.
-
-## Verification
+Run the application checks:
 
 ```bash
 npm run typecheck
@@ -28,14 +89,32 @@ npm run test:e2e
 npm run build
 ```
 
-Playwright uses Chromium, Firefox, and mobile Chromium/WebKit projects. Install the
-browser binaries once with `npx playwright install chromium firefox webkit`.
-
-Run the development-only tier-five accessibility fixture on loopback with:
+Playwright uses Chromium, Firefox, mobile Chromium, and mobile WebKit. Install
+the browser binaries once with:
 
 ```bash
-npm run test:at:tier5
+npx playwright install chromium firefox webkit
 ```
 
-Open the printed `127.0.0.1` URL in Firefox with NVDA enabled. The fixture is
-development-only and is not included in the static production export.
+For a manual screen-reader check of the tier-five game state, run
+`npm run test:at:tier5`, then open the printed loopback URL in Firefox with NVDA
+enabled.
+
+## 🗂️ Repository Map
+
+| Path | Purpose |
+| --- | --- |
+| [`src/game/`](./src/game/) | Motion, geometry, and collision primitives |
+| [`src/modes/endless/`](./src/modes/endless/) | Endless gameplay, obstacle rules, screens, and scheduling |
+| [`src/playfield/`](./src/playfield/) | Phaser rendering and playfield integration |
+| [`src/settings/`](./src/settings/) | Persistent settings and accessibility controls |
+| [`src/accessibility/`](./src/accessibility/) | Announcements and audio timing cues |
+| [`src/records/`](./src/records/) | Scores and leaderboard logic |
+| [`tests/`](./tests/) | Unit tests, browser tests, and development fixtures |
+| [`specs/`](./specs/) | SpecKit feature specifications, plans, tasks, and validation notes |
+
+## 🧭 Project Notes
+
+This is a portfolio and learning project, not a hosted online service. Settings
+and leaderboards are stored in the browser. There is no account or remote-score
+backend.
