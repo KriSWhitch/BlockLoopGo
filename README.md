@@ -11,6 +11,14 @@ feature development with **SpecKit**: requirements, design decisions, task
 breakdown, implementation, and validation are kept alongside the code in
 [`specs/`](./specs/).
 
+## 📺 Desktop Demo
+
+<details>
+<summary><b>Click here to see a demo</b></summary>
+
+https://github.com/user-attachments/assets/b1f3b59c-7812-4c12-a03d-fa4297c9150b
+</details>
+
 ## ✨ Highlights
 
 - One-button gameplay: keyboard, mouse, and touch controls.
