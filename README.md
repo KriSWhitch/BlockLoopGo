@@ -11,10 +11,12 @@ feature development with **SpecKit**: requirements, design decisions, task
 breakdown, implementation, and validation are kept alongside the code in
 [`specs/`](./specs/).
 
-## 📺 Desktop Demo
+## 🌐 Live Demo
+
+**Play in your browser:** [Block Loop Go](https://kriswhitch.github.io/BlockLoopGo/)
 
 <details>
-<summary><b>Click here to see a demo</b></summary>
+<summary><b>Watch the desktop gameplay demo</b></summary>
 
 https://github.com/user-attachments/assets/b1f3b59c-7812-4c12-a03d-fa4297c9150b
 </details>
@@ -108,6 +110,18 @@ For a manual screen-reader check of the tier-five game state, run
 `npm run test:at:tier5`, then open the printed loopback URL in Firefox with NVDA
 enabled.
 
+## 🚀 GitHub Pages
+
+The game is published as a static site; gameplay runs in the browser and does
+not require a backend. The [Pages workflow](./.github/workflows/deploy-pages.yml)
+checks types, runs unit tests, builds the static export, and deploys it after
+pushes to `main`. You can also start it manually with **Actions → Deploy to
+GitHub Pages → Run workflow** on `main`.
+
+To enable deployment, set **Settings → Pages → Build and deployment → Source**
+to **GitHub Actions**. The production build uses the `/BlockLoopGo/` project
+path and uploads the generated `out/` directory.
+
 ## 🗂️ Repository Map
 
 | Path | Purpose |
@@ -123,6 +137,6 @@ enabled.
 
 ## 🧭 Project Notes
 
-This is a portfolio and learning project, not a hosted online service. Settings
-and leaderboards are stored in the browser. There is no account or remote-score
-backend.
+This is a portfolio and learning project, not an online service with a backend.
+Settings and leaderboards are stored in the browser; there is no account or
+remote-score backend.
