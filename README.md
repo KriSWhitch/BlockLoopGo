@@ -16,7 +16,7 @@ breakdown, implementation, and validation are kept alongside the code in
 **Play in your browser:** [Block Loop Go](https://kriswhitch.github.io/BlockLoopGo/)
 
 <details>
-<summary><b>Watch the desktop gameplay demo</b></summary>
+<summary><b>Click here to see a gameplay video</b></summary>
 
 https://github.com/user-attachments/assets/b1f3b59c-7812-4c12-a03d-fa4297c9150b
 </details>
